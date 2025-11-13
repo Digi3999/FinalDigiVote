@@ -1,0 +1,307 @@
+<?php
+// admin/profile.php
+session_start();
+require __DIR__ . '/dbcon.php'; // ✅ Safe absolute path — works in any environment
+
+// ✅ Auth check
+if (!isset($_SESSION['id']) || trim($_SESSION['id']) === '') {
+    header("Location: index.php");
+    exit();
+}
+
+$user_id = $_SESSION['id'];
+
+// ✅ Fetch admin user
+$stmt = $pdo->prepare("SELECT fullname, email, role, position, department, bio FROM users WHERE id = :id LIMIT 1");
+$stmt->execute([':id' => $user_id]);
+$user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+if (!$user) {
+    session_unset();
+    session_destroy();
+    header("Location: index.php");
+    exit();
+}
+
+$fullname   = trim($user['fullname'] ?? '');
+$email      = trim($user['email'] ?? '');
+$role       = trim($user['role'] ?? 'Admin');
+$position   = trim($user['position'] ?? '—');
+$department = trim($user['department'] ?? '—');
+$bio        = trim($user['bio'] ?? '');
+
+// ✅ Build initials (for avatar)
+function dv_initials_from_fullname(string $name, string $fallback = 'AD'): string {
+    $name = trim($name);
+    if ($name === '') return strtoupper(mb_substr($fallback, 0, 2));
+    $parts = preg_split('/\s+/', $name);
+    $a = mb_substr($parts[0] ?? '', 0, 1);
+    $b = mb_substr($parts[1] ?? '', 0, 1);
+    $out = strtoupper($a . $b);
+    if ($out === '') $out = strtoupper(mb_substr($name, 0, 2));
+    return $out;
+}
+$initials = dv_initials_from_fullname($fullname ?: $role, 'AD');
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DigiVote • Admin Profile</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --text: #0f172a;
+    --muted: #6b7280;
+    --brand: #2563eb;
+    --brand-700:#1d4ed8;
+    --ring: rgba(37, 99, 235, .25);
+    --ok:#16a34a;
+
+    --shadow-sm: 0 6px 18px rgba(2,6,23,.05);
+    --shadow:    0 20px 40px rgba(2,6,23,.08);
+
+    --sidebar-w: 84px;
+    --header-h: 68px;
+    --radius-lg: 18px;
+    --radius-md: 14px;
+    --radius-sm: 10px;
+  }
+
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg: #0b1020;
+      --surface: #0f162d;
+      --text: #e5e7eb;
+      --muted:#94a3b8;
+      --brand:#60a5fa;
+      --brand-700:#3b82f6;
+      --ring: rgba(96,165,250,.25);
+      --shadow-sm: 0 10px 25px rgba(0,0,0,.25);
+      --shadow:    0 20px 50px rgba(0,0,0,.35);
+    }
+  }
+
+  *{ box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+    background:
+      radial-gradient(1000px 420px at 110% -10%, rgba(37,99,235,.10), transparent 60%),
+      radial-gradient(900px 380px at -10% -20%, rgba(16,185,129,.10), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    display: grid;
+    grid-template-columns: var(--sidebar-w) 1fr;
+    grid-template-rows: var(--header-h) 1fr;
+    grid-template-areas:
+      "sidebar header"
+      "sidebar main";
+  }
+
+  /* Sidebar */
+  .sidebar {
+    grid-area: sidebar;
+    position: sticky; top: 0;
+    height: 100dvh;
+    border-right: 1px solid color-mix(in oklab, var(--text) 10%, transparent);
+    background: color-mix(in oklab, var(--surface) 88%, transparent);
+    display: flex; flex-direction: column; align-items: center;
+    padding: 14px 10px;
+    z-index: 30;
+    backdrop-filter: saturate(130%) blur(6px);
+  }
+
+  .logo-wrap{ width: 100%; display:flex; justify-content:center; }
+  .logo {
+    max-width: 56px; max-height: 56px;
+    border-radius: 12px;
+    box-shadow: var(--shadow-sm);
+    object-fit: contain;
+  }
+
+  .snav { margin-top: 18px; display:flex; flex-direction:column; gap:10px; align-items:center; }
+  .snav a {
+    width: 52px; height: 42px; display:grid; place-items:center;
+    text-decoration:none; color: var(--text);
+    border-radius: 12px; border:1px solid transparent;
+    transition: background .15s, border .15s;
+  }
+  .snav a:hover { background: color-mix(in oklab, var(--brand) 12%, transparent); }
+  .snav a.active { border-color: color-mix(in oklab, var(--brand) 35%, transparent); }
+
+  /* Header */
+  .header {
+    grid-area: header;
+    position: sticky; top: 0;
+    height: var(--header-h);
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 0 18px;
+    border-bottom: 1px solid color-mix(in oklab, var(--text) 10%, transparent);
+    background: color-mix(in oklab, var(--surface) 86%, transparent);
+    backdrop-filter: saturate(130%) blur(6px);
+    z-index: 60;
+  }
+
+  .header-left{ display:flex; align-items:center; gap:10px; }
+  .title { font-weight: 800; font-size: 20px; }
+  .crumbs { color: var(--muted); font-size: 13px; }
+
+  .actions { display:flex; gap:10px; align-items:center; }
+  .btn {
+    display:inline-flex; align-items:center; gap:8px;
+    padding: 8px 12px;
+    border-radius: 12px; border: 1px solid transparent;
+    background: var(--brand); color:#fff;
+    font-weight:600; text-decoration:none;
+    box-shadow: 0 10px 20px var(--ring);
+    cursor: pointer;
+  }
+  .btn:hover { background: var(--brand-700); }
+  .btn.secondary {
+    background: transparent; color: var(--text);
+    border-color: color-mix(in oklab, var(--text) 14%, transparent);
+  }
+  .btn.secondary:hover {
+    background: color-mix(in oklab, var(--brand) 10%, transparent);
+  }
+
+  /* Main */
+  .main {
+    grid-area: main;
+    padding: 22px clamp(16px, 3.5vw, 36px) 36px;
+  }
+
+  .card {
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  .hero {
+    padding: 28px clamp(18px, 3vw, 28px);
+    background:
+      linear-gradient(180deg, color-mix(in oklab, var(--brand) 16%, transparent), transparent 62%),
+      var(--surface);
+  }
+
+  .hero-top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; }
+  .hero-left { display:flex; align-items:center; gap:16px; }
+
+  .avatar {
+    width: 84px; height: 84px;
+    border-radius: 20px;
+    display:grid; place-items:center;
+    font-size: 28px; font-weight: 800; color:#fff;
+    background: linear-gradient(135deg, var(--brand), var(--brand-700));
+    box-shadow: var(--shadow-sm);
+  }
+
+  .pmeta { display:flex; flex-direction:column; gap:4px; }
+  .pname { font-size: clamp(18px, 2.2vw, 28px); font-weight: 800; }
+  .prole { color: var(--muted); font-weight:600; }
+
+  .hero-actions { display:flex; gap:10px; }
+  .divider { height: 1px; background: color-mix(in oklab, var(--text) 10%, transparent); margin-top:16px; }
+
+  .body { padding: 18px clamp(18px, 3vw, 28px) 24px; background: color-mix(in oklab, var(--surface) 96%, transparent); }
+
+  .info {
+    background: var(--surface);
+    border: 1px solid color-mix(in oklab, var(--text) 10%, transparent);
+    border-radius: var(--radius-md);
+    padding: 16px 16px 6px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .info h3 { margin: 0 0 10px; font-size: 14px; color: var(--muted); text-transform: uppercase; }
+
+  .pairs { display:grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr)); gap: 10px 16px; }
+  .pair {
+    background: color-mix(in oklab, var(--brand) 9%, transparent);
+    border: 1px solid color-mix(in oklab, var(--brand) 25%, transparent);
+    border-radius: 12px;
+    padding: 12px 12px 10px;
+  }
+  .k { font-size:12px; color: var(--muted); margin-bottom: 2px; }
+  .v { font-size:16px; font-weight:700; }
+
+  .footnote { color: var(--muted); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="logo-wrap">
+      <img class="logo" src="../images/dowload.png" alt="STI Logo">
+    </div>
+    <nav class="snav">
+      <a href="dashboard.php" class="active" title="Dashboard">🏠</a>
+      
+    </nav>
+  </aside>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-left">
+      <div>
+        <div class="title">Admin Profile</div>
+        <div class="crumbs">Admin / Profile</div>
+      </div>
+      
+    </div>
+
+    
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="main">
+    <section class="card">
+      <div class="hero">
+        <div class="hero-top">
+          <div class="hero-left">
+            <div class="avatar"><?= htmlspecialchars($initials) ?></div>
+            <div class="pmeta">
+              <div class="pname"><?= htmlspecialchars($fullname ?: 'Admin') ?></div>
+              <div class="prole"><?= htmlspecialchars($role ?: 'Administrator') ?> • DigiVote</div>
+            </div>
+          </div>
+
+          </div>
+        </div>
+        <div class="divider"></div>
+      </div>
+
+      <div class="body">
+        <div class="info">
+          <h3>Profile Details</h3>
+          <div class="pairs">
+            <div class="pair"><div class="k">Full Name</div><div class="v"><?= htmlspecialchars($fullname ?: '—') ?></div></div>
+            <div class="pair"><div class="k">Email</div><div class="v"><?= htmlspecialchars($email ?: '—') ?></div></div>
+            <div class="pair"><div class="k">Role</div><div class="v"><?= htmlspecialchars($role ?: '—') ?></div></div>
+            <div class="pair"><div class="k">Position</div><div class="v"><?= htmlspecialchars($position ?: '—') ?></div></div>
+            <div class="pair"><div class="k">Department</div><div class="v"><?= htmlspecialchars($department ?: '—') ?></div></div>
+            <div class="pair" style="grid-column: span 6;">
+              <div class="k">Bio</div><div class="v"><?= htmlspecialchars($bio ?: '—') ?></div>
+            </div>
+          </div>
+          
+        </div>
+      </div>
+    </section>
+  </main>
+
+</body>
+</html>
+
+

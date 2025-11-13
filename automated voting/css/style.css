@@ -1,0 +1,41 @@
+@media print{
+	#print{
+		display:none;
+	}
+	
+	#sort{
+		display:none;
+	}
+	
+	#position{
+		display:none;
+	}
+	
+	#back{
+		display:none;
+	}
+
+	 #sidebar {
+            height: 100%;
+            width: 250px;
+            position: fixed;
+            top: 0;
+            left: 0;
+            background-color: lightblue;
+            padding-top: 20px;
+        }
+        #sidebar a {
+            padding: 10px;
+            text-decoration: none;
+            font-size: 18px;
+            color: white;
+            display: block;
+        }
+        #sidebar a:hover {
+            background-color: #575757;
+        }
+        .main-content {
+            margin-left: 260px; /* Adjusted for sidebar width */
+            padding: 20px;
+        }
+}

@@ -1,0 +1,26 @@
+# Dependencies
+vendor/
+
+# App uploads and generated files
+automated voting/admin/uploads/
+automated voting/uploads/
+uploads/
+
+# Database dumps, logs, env
+*.sql
+*.log
+.env
+
+# IDE/editor folders
+/.idea/
+.vscode/
+
+# Node / other package managers
+node_modules/
+
+# Composer lock (optional to ignore)
+composer.lock
+
+# OS
+.DS_Store
+Thumbs.db
